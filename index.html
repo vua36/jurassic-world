@@ -9,6 +9,17 @@
     <meta property="og:description" content="Xây dựng đế chế công viên khủng long của riêng bạn." />
     <meta name="twitter:card" content="summary" />
     <title>JURASSIC WORLD: DINOSAUR PARK</title>
+    <script>
+      (() => {
+        const { hostname, pathname, search, hash } = window.location
+        const isGitHubPages = hostname === 'vua36.github.io'
+        const isRepositoryRoot = pathname === '/jurassic-world/' || pathname === '/jurassic-world'
+        const isDocsPath = pathname.startsWith('/jurassic-world/docs/')
+        if (isGitHubPages && isRepositoryRoot && !isDocsPath) {
+          window.location.replace(`/jurassic-world/docs/${search}${hash}`)
+        }
+      })()
+    </script>
     <link rel="icon" type="image/png" sizes="32x32" href="./assets/share/favicon.png" />
     <link rel="preload" href="./fonts/ManusCC0-Bold.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="preload" href="./fonts/ManusCC0-Regular.ttf" as="font" type="font/ttf" crossorigin />

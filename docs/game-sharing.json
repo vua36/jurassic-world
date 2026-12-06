@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 2,
+  "publicationOrigin": "https://jurassic-n245nzel.manus.game",
+  "title": "JURASSIC WORLD: DINOSAUR PARK",
+  "description": "Xây dựng, nghiên cứu và sinh tồn trong công viên khủng long 3D sống động.",
+  "defaultCaptions": {
+    "x": "JURASSIC WORLD: DINOSAUR PARK — xây dựng đế chế khủng long của riêng bạn.",
+    "facebook": "Khám phá công viên khủng long 3D với xây dựng, DNA, nghiên cứu và sự cố sinh tồn.",
+    "reddit": "JURASSIC WORLD: DINOSAUR PARK — một game mô phỏng công viên khủng long Three.js.",
+    "discord": "Xây dựng công viên. Ấp trứng. Giữ hàng rào hoạt động."
+  },
+  "assets": {
+    "favicon": {
+      "digest": "sha256:632d67e93bd684cdd97dea019b2a29e47658c43763b294c197ea3e6ce9a7e432",
+      "path": "share/632d67e93bd684cdd97dea019b2a29e47658c43763b294c197ea3e6ce9a7e432.png",
+      "mime": "image/png",
+      "width": 32,
+      "height": 32,
+      "sizeBytes": 322,
+      "sourcePath": "assets/share/favicon.png"
+    }
+  }
+}

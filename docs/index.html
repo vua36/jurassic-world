@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#08171b" />
+    
+    
+    
+    <meta name="twitter:card" content="summary" />
+    
+    <script>
+      (() => {
+        const { hostname, pathname, search, hash } = window.location
+        const isGitHubPages = hostname === 'vua36.github.io'
+        const isRepositoryRoot = pathname === '/jurassic-world/' || pathname === '/jurassic-world'
+        const isDocsPath = pathname.startsWith('/jurassic-world/docs/')
+        if (isGitHubPages && isRepositoryRoot && !isDocsPath) {
+          window.location.replace(`/jurassic-world/docs/${search}${hash}`)
+        }
+      })()
+    </script>
+    
+    <link rel="preload" href="./fonts/ManusCC0-Bold.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="./fonts/ManusCC0-Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <script type="module" crossorigin src="./assets/index-BUxy13Ae.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BWs2rvqg.css">
+  <title>JURASSIC WORLD: DINOSAUR PARK</title>
+<link rel="icon" type="image/png" href="./share/632d67e93bd684cdd97dea019b2a29e47658c43763b294c197ea3e6ce9a7e432.png">
+<link rel="apple-touch-icon" href="./share/632d67e93bd684cdd97dea019b2a29e47658c43763b294c197ea3e6ce9a7e432.png">
+<meta name="description" content="Xây dựng, nghiên cứu và sinh tồn trong công viên khủng long 3D sống động.">
+<meta property="og:title" content="JURASSIC WORLD: DINOSAUR PARK">
+<meta property="og:description" content="Xây dựng, nghiên cứu và sinh tồn trong công viên khủng long 3D sống động.">
+<meta name="twitter:title" content="JURASSIC WORLD: DINOSAUR PARK">
+<meta name="twitter:description" content="Xây dựng, nghiên cứu và sinh tồn trong công viên khủng long 3D sống động.">
+</head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="ui"></div>
+  </body>
+</html>
