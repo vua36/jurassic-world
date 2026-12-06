@@ -1,11 +1,13 @@
 import './styles/main.css'
+import type { Object3D } from 'three'
 import { Audio } from './engine/audio'
+import { Assets } from './engine/assets'
 import { Input } from './engine/input'
 import { GameLoop } from './engine/loop'
 import { SAVE_KEY, SaveStore } from './engine/save'
 import { FirebaseBridge } from './firebase'
 import { Game } from './game/game'
-import { ParkStore } from './game/parkState'
+import { ParkStore, type Species } from './game/parkState'
 import { TouchControls } from './ui/touch'
 import { Ui } from './ui/ui'
 
@@ -33,6 +35,7 @@ async function boot(): Promise<void> {
     logout: () => void logout(),
   })
   ui.setBootProgress(0.12)
+  const assets = new Assets()
   let game: Game | undefined
   let syncTimer = 0
 
@@ -91,11 +94,25 @@ async function boot(): Promise<void> {
   ui.setBootProgress(0.42)
   const renderer = new Renderer(canvas, settings.data.quality)
   ui.setBootProgress(0.58)
+  const dinosaurModels: Partial<Record<Species, Object3D>> = {}
+  const modelProgress = assets.onProgress(progress => ui.setBootProgress(0.58 + progress * 0.22))
+  const modelFiles = [
+    ['T-Rex', 'assets/models/dinosaurs/trex.glb'],
+    ['Triceratops', 'assets/models/dinosaurs/triceratops.glb'],
+  ] as const
+  await Promise.all(modelFiles.map(async ([species, url]) => {
+    try {
+      dinosaurModels[species] = (await assets.gltf(url)).scene
+    } catch (error) {
+      console.warn(`Không tải được model ${species}; dùng model dự phòng.`, error)
+    }
+  }))
+  modelProgress()
   game = new Game(renderer, input, audio, {
     changed: state => { parkStore.replace(state); ui.updateState(state); scheduleCloudSave() },
     event: (message, kind) => ui.toast(`${kind === 'danger' ? '⚠ ' : ''}${message}`),
     popup: message => ui.toast(message),
-  }, parkStore.data)
+  }, parkStore.data, dinosaurModels)
   ui.setBootProgress(0.84)
   ui.updateState(game.state)
   ui.setBootProgress(1)

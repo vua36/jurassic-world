@@ -31,9 +31,10 @@ export class Game {
     private readonly audio: Audio,
     private readonly hooks: GameHooks,
     initialState = defaultParkState(),
+    dinosaurModels: Partial<Record<Species, THREE.Object3D>> = {},
   ) {
     this.state = initialState
-    this.world = new ParkWorld(renderer.shadowMapSize)
+    this.world = new ParkWorld(renderer.shadowMapSize, dinosaurModels)
     this.world.syncState(this.state)
   }
 

@@ -18,13 +18,14 @@ const COLORS = {
 
 export type CameraMode = 'third' | 'first'
 
-type DinoMesh = { root: THREE.Group; phase: number; heading: number }
+type DinoMesh = { root: THREE.Group; phase: number; heading: number; visualScale: number; sharedAsset: boolean }
 
 export class ParkWorld {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.1, 480)
   readonly sun: THREE.DirectionalLight
   readonly avatar = new THREE.Vector3(0, 1.8, 21)
+  private readonly dinosaurModels: Partial<Record<Species, THREE.Object3D>>
   private readonly dinoMeshes = new Map<string, DinoMesh>()
   private readonly buildingMeshes = new Map<string, THREE.Group>()
   private readonly visitors = new THREE.Group()
@@ -33,7 +34,8 @@ export class ParkWorld {
   private elapsed = 0
   private lastVisitorCount = -1
 
-  constructor(shadowMapSize: number) {
+  constructor(shadowMapSize: number, dinosaurModels: Partial<Record<Species, THREE.Object3D>> = {}) {
+    this.dinosaurModels = dinosaurModels
     this.scene.background = new THREE.Color('#718b87')
     this.scene.fog = new THREE.Fog('#718b87', 38, 180)
     this.scene.add(new THREE.HemisphereLight('#d9eee2', '#26352a', 1.45))
@@ -90,22 +92,23 @@ export class ParkWorld {
 
     for (const dino of state.dinosaurs) {
       if (!this.dinoMeshes.has(dino.id)) {
-        const root = createDinosaur(dino.species)
+        const sourceModel = this.dinosaurModels[dino.species]
+        const root = sourceModel ? createDinosaurModel(sourceModel, dino.species) : createDinosaur(dino.species)
         root.userData.species = dino.species
-        this.dinoMeshes.set(dino.id, { root, phase: Math.random() * Math.PI * 2, heading: Math.random() * Math.PI * 2 })
+        this.dinoMeshes.set(dino.id, { root, phase: Math.random() * Math.PI * 2, heading: Math.random() * Math.PI * 2, visualScale: sourceModel ? 1 : SPECIES_SCALE[dino.species], sharedAsset: Boolean(sourceModel) })
         this.scene.add(root)
       }
       const visual = this.dinoMeshes.get(dino.id)!
       visual.root.position.set(dino.x, dino.escaped ? 0.2 : 0.18, dino.z)
       visual.root.visible = true
-      visual.root.scale.setScalar(SPECIES_SCALE[dino.species])
+      visual.root.scale.setScalar(visual.visualScale)
       visual.root.rotation.y = visual.heading
       visual.root.userData.escaped = dino.escaped
     }
     for (const [id, mesh] of this.dinoMeshes) {
       if (!state.dinosaurs.some(dino => dino.id === id)) {
         this.scene.remove(mesh.root)
-        disposeTree(mesh.root)
+        if (!mesh.sharedAsset) disposeTree(mesh.root)
         this.dinoMeshes.delete(id)
       }
     }
@@ -310,6 +313,36 @@ function createBuilding(building: BuildingState): THREE.Group {
     arch.position.y = 3.1
     root.add(arch)
   }
+  return root
+}
+
+const MODEL_TARGET_LENGTH: Partial<Record<Species, number>> = { 'T-Rex': 7.2, Triceratops: 5.8 }
+
+function createDinosaurModel(source: THREE.Object3D, species: Species): THREE.Group {
+  const root = new THREE.Group()
+  const axis = new THREE.Group()
+  axis.add(source.clone(true))
+  axis.updateMatrixWorld(true)
+  const originalBounds = new THREE.Box3().setFromObject(axis)
+  const originalSize = originalBounds.getSize(new THREE.Vector3())
+  if (originalSize.z > originalSize.x) axis.rotation.y = Math.PI / 2
+  axis.updateMatrixWorld(true)
+
+  const bounds = new THREE.Box3().setFromObject(axis)
+  const size = bounds.getSize(new THREE.Vector3())
+  const targetLength = MODEL_TARGET_LENGTH[species] ?? Math.max(size.x, size.z)
+  axis.scale.setScalar(targetLength / Math.max(size.x, size.z, 0.001))
+  axis.updateMatrixWorld(true)
+  const scaledBounds = new THREE.Box3().setFromObject(axis)
+  const center = scaledBounds.getCenter(new THREE.Vector3())
+  axis.position.set(-center.x, -scaledBounds.min.y, -center.z)
+  axis.traverse(object => {
+    if (object instanceof THREE.Mesh) {
+      object.castShadow = true
+      object.receiveShadow = true
+    }
+  })
+  root.add(axis)
   return root
 }
 
