@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import type { DinosaurModelAsset } from '../engine/assets'
 import type { BuildingState, ParkState, Species } from './parkState'
 import { SPECIES_SCALE } from './parkState'
 
@@ -18,14 +20,32 @@ const COLORS = {
 
 export type CameraMode = 'third' | 'first'
 
-type DinoMesh = { root: THREE.Group; phase: number; heading: number; visualScale: number; sharedAsset: boolean }
+type DinoActionName = 'idle' | 'walk'
+type DinoMesh = {
+  root: THREE.Group
+  phase: number
+  heading: number
+  visualScale: number
+  sharedAsset: boolean
+  targetX: number
+  targetZ: number
+  baseY: number
+  forwardYaw: number
+  mixer?: THREE.AnimationMixer
+  modelRoot?: THREE.Object3D
+  actions: Partial<Record<DinoActionName, THREE.AnimationAction>>
+  activeAction?: DinoActionName
+  fadingAction?: THREE.AnimationAction
+}
+
+type DinosaurModelRuntime = Pick<DinoMesh, 'root' | 'forwardYaw' | 'mixer' | 'modelRoot' | 'actions'>
 
 export class ParkWorld {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.1, 480)
   readonly sun: THREE.DirectionalLight
   readonly avatar = new THREE.Vector3(0, 1.8, 21)
-  private readonly dinosaurModels: Partial<Record<Species, THREE.Object3D>>
+  private readonly dinosaurModels: Partial<Record<Species, DinosaurModelAsset>>
   private readonly dinoMeshes = new Map<string, DinoMesh>()
   private readonly buildingMeshes = new Map<string, THREE.Group>()
   private readonly visitors = new THREE.Group()
@@ -34,7 +54,7 @@ export class ParkWorld {
   private elapsed = 0
   private lastVisitorCount = -1
 
-  constructor(shadowMapSize: number, dinosaurModels: Partial<Record<Species, THREE.Object3D>> = {}) {
+  constructor(shadowMapSize: number, dinosaurModels: Partial<Record<Species, DinosaurModelAsset>> = {}) {
     this.dinosaurModels = dinosaurModels
     this.scene.background = new THREE.Color('#718b87')
     this.scene.fog = new THREE.Fog('#718b87', 38, 180)
@@ -91,23 +111,42 @@ export class ParkWorld {
     }
 
     for (const dino of state.dinosaurs) {
-      if (!this.dinoMeshes.has(dino.id)) {
+      let visual = this.dinoMeshes.get(dino.id)
+      if (!visual) {
         const sourceModel = this.dinosaurModels[dino.species]
-        const root = sourceModel ? createDinosaurModel(sourceModel, dino.species) : createDinosaur(dino.species)
-        root.userData.species = dino.species
-        this.dinoMeshes.set(dino.id, { root, phase: Math.random() * Math.PI * 2, heading: Math.random() * Math.PI * 2, visualScale: sourceModel ? 1 : SPECIES_SCALE[dino.species], sharedAsset: Boolean(sourceModel) })
-        this.scene.add(root)
+        const model = sourceModel ? createDinosaurModel(sourceModel, dino.species) : { root: createDinosaur(dino.species), forwardYaw: Math.PI / 2, actions: {} }
+        const heading = Math.random() * Math.PI * 2
+        visual = {
+          ...model,
+          phase: Math.random() * Math.PI * 2,
+          heading,
+          visualScale: sourceModel ? 1 : SPECIES_SCALE[dino.species],
+          sharedAsset: Boolean(sourceModel),
+          targetX: dino.x,
+          targetZ: dino.z,
+          baseY: dino.escaped ? 0.2 : 0.18,
+        }
+        visual.root.position.set(dino.x, visual.baseY, dino.z)
+        visual.root.rotation.y = heading - visual.forwardYaw
+        visual.root.userData.species = dino.species
+        this.dinoMeshes.set(dino.id, visual)
+        this.scene.add(visual.root)
+        if (visual.actions.idle) transitionDinoAction(visual, 'idle')
       }
-      const visual = this.dinoMeshes.get(dino.id)!
-      visual.root.position.set(dino.x, dino.escaped ? 0.2 : 0.18, dino.z)
+      visual.targetX = dino.x
+      visual.targetZ = dino.z
+      visual.baseY = dino.escaped ? 0.2 : 0.18
       visual.root.visible = true
       visual.root.scale.setScalar(visual.visualScale)
-      visual.root.rotation.y = visual.heading
       visual.root.userData.escaped = dino.escaped
     }
     for (const [id, mesh] of this.dinoMeshes) {
       if (!state.dinosaurs.some(dino => dino.id === id)) {
         this.scene.remove(mesh.root)
+        if (mesh.mixer && mesh.modelRoot) {
+          mesh.mixer.stopAllAction()
+          mesh.mixer.uncacheRoot(mesh.modelRoot)
+        }
         if (!mesh.sharedAsset) disposeTree(mesh.root)
         this.dinoMeshes.delete(id)
       }
@@ -121,10 +160,32 @@ export class ParkWorld {
     for (const dino of state.dinosaurs) {
       const visual = this.dinoMeshes.get(dino.id)
       if (!visual) continue
-      visual.root.position.y = (dino.escaped ? 0.2 : 0.18) + Math.sin(this.elapsed * 2.1 + visual.phase) * 0.035
-      visual.root.rotation.y = visual.heading
+      const dx = visual.targetX - visual.root.position.x
+      const dz = visual.targetZ - visual.root.position.z
+      const distance = Math.hypot(dx, dz)
+      const isMoving = distance > 0.025
+      if (isMoving) {
+        const step = Math.min(distance, 3 * dt)
+        visual.root.position.x += dx / distance * step
+        visual.root.position.z += dz / distance * step
+        visual.heading = Math.atan2(dx, dz)
+      } else {
+        visual.root.position.x = visual.targetX
+        visual.root.position.z = visual.targetZ
+      }
+      const targetYaw = visual.heading - visual.forwardYaw
+      const yawDelta = Math.atan2(Math.sin(targetYaw - visual.root.rotation.y), Math.cos(targetYaw - visual.root.rotation.y))
+      visual.root.rotation.y += yawDelta * Math.min(1, dt * 7)
+      visual.root.position.y = visual.baseY + (visual.mixer ? 0 : Math.sin(this.elapsed * 2.1 + visual.phase) * 0.035)
+      const nextAction = isMoving ? (visual.actions.walk ? 'walk' : visual.actions.idle ? 'idle' : undefined) : (visual.actions.idle ? 'idle' : undefined)
+      transitionDinoAction(visual, nextAction)
+      visual.mixer?.update(dt)
+      if (visual.fadingAction && visual.fadingAction.getEffectiveWeight() <= 0.001) {
+        visual.fadingAction.stop()
+        visual.fadingAction = undefined
+      }
       const legs = visual.root.userData.legs as THREE.Object3D[] | undefined
-      if (legs) legs.forEach((leg, i) => { leg.rotation.x = Math.sin(this.elapsed * 4.8 + visual.phase + i * Math.PI) * 0.16 })
+      if (legs && !visual.mixer) legs.forEach((leg, i) => { leg.rotation.x = Math.sin(this.elapsed * 4.8 + visual.phase + i * Math.PI) * 0.16 })
       const eyes = visual.root.userData.eyes as THREE.Mesh[] | undefined
       if (eyes) eyes.forEach(eye => { (eye.material as THREE.MeshStandardMaterial).emissiveIntensity = dino.escaped ? 2.4 : 0.7 })
     }
@@ -318,10 +379,11 @@ function createBuilding(building: BuildingState): THREE.Group {
 
 const MODEL_TARGET_LENGTH: Partial<Record<Species, number>> = { 'T-Rex': 7.2, Triceratops: 5.8 }
 
-function createDinosaurModel(source: THREE.Object3D, species: Species): THREE.Group {
+function createDinosaurModel(source: DinosaurModelAsset, species: Species): DinosaurModelRuntime {
   const root = new THREE.Group()
   const axis = new THREE.Group()
-  axis.add(source.clone(true))
+  const modelRoot = cloneSkeleton(source.scene)
+  axis.add(modelRoot)
   axis.updateMatrixWorld(true)
   const originalBounds = new THREE.Box3().setFromObject(axis)
   const originalSize = originalBounds.getSize(new THREE.Vector3())
@@ -343,7 +405,67 @@ function createDinosaurModel(source: THREE.Object3D, species: Species): THREE.Gr
     }
   })
   root.add(axis)
-  return root
+  const mixer = source.animations.length ? new THREE.AnimationMixer(modelRoot) : undefined
+  const actions: Partial<Record<DinoActionName, THREE.AnimationAction>> = {}
+  const idleClip = source.animations.find(clip => /idle/i.test(clip.name))
+  const walkClip = source.animations.find(clip => /walk/i.test(clip.name))
+  if (mixer && idleClip) {
+    actions.idle = mixer.clipAction(idleClip).setLoop(THREE.LoopRepeat, Infinity)
+  }
+  if (mixer && walkClip) {
+    actions.walk = mixer.clipAction(walkClip).setLoop(THREE.LoopRepeat, Infinity)
+  }
+  return { root, modelRoot, mixer, actions, forwardYaw: inferForwardYaw(modelRoot) }
+}
+
+function inferForwardYaw(modelRoot: THREE.Object3D): number {
+  modelRoot.updateMatrixWorld(true)
+  const headBones: THREE.Bone[] = []
+  const tailBones: THREE.Bone[] = []
+  const pelvisBones: THREE.Bone[] = []
+  const rootBones: THREE.Bone[] = []
+  modelRoot.traverse(object => {
+    if (!(object instanceof THREE.Bone)) return
+    const name = object.name.toLowerCase()
+    if (/head|skull/.test(name)) headBones.push(object)
+    if (/tail/.test(name)) tailBones.push(object)
+    else if (/hip|pelvis/.test(name)) pelvisBones.push(object)
+    else if (/root/.test(name)) rootBones.push(object)
+  })
+  const rearBones = tailBones.length ? tailBones : pelvisBones.length ? pelvisBones : rootBones
+  if (!headBones.length || !rearBones.length) return Math.PI / 2
+  const center = (bones: THREE.Bone[]) => {
+    const position = new THREE.Vector3()
+    for (const bone of bones) position.add(new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld))
+    return position.multiplyScalar(1 / bones.length)
+  }
+  const direction = center(headBones).sub(center(rearBones))
+  if (direction.lengthSq() < 1e-8) return Math.PI / 2
+  return Math.atan2(direction.x, direction.z)
+}
+
+function transitionDinoAction(visual: DinoMesh, name: DinoActionName | undefined): void {
+  if (!visual.mixer || visual.activeAction === name) return
+  const previous = visual.activeAction ? visual.actions[visual.activeAction] : undefined
+  const next = name ? visual.actions[name] : undefined
+  if (name && !next) return
+  visual.fadingAction = undefined
+  if (next) {
+    // The source T-Rex clips over-lift its feet at full weight; blend against the grounded bind pose.
+    const weight = visual.root.userData.species === 'T-Rex' ? (name === 'idle' ? 0.1 : 0.25) : 1
+    next.stopFading().reset()
+    next.setEffectiveTimeScale(1).setEffectiveWeight(weight).play()
+    if (previous) {
+      previous.stopFading().crossFadeTo(next, 0.24, false)
+      visual.fadingAction = previous
+    } else {
+      next.fadeIn(0.2)
+    }
+  } else if (previous) {
+    previous.stopFading().fadeOut(0.24)
+    visual.fadingAction = previous
+  }
+  visual.activeAction = name
 }
 
 function createDinosaur(species: Species): THREE.Group {

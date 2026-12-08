@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Audio } from '../engine/audio'
 import type { Input } from '../engine/input'
 import type { Renderer } from '../engine/renderer'
+import type { DinosaurModelAsset } from '../engine/assets'
 import { BUILDING_COST, defaultParkState, SPECIES_DNA_COST, type BuildingType, type ParkState, type Species } from './parkState'
 import { ParkWorld, type CameraMode } from './parkWorld'
 
@@ -31,7 +32,7 @@ export class Game {
     private readonly audio: Audio,
     private readonly hooks: GameHooks,
     initialState = defaultParkState(),
-    dinosaurModels: Partial<Record<Species, THREE.Object3D>> = {},
+    dinosaurModels: Partial<Record<Species, DinosaurModelAsset>> = {},
   ) {
     this.state = initialState
     this.world = new ParkWorld(renderer.shadowMapSize, dinosaurModels)

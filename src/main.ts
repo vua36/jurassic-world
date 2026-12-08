@@ -1,7 +1,6 @@
 import './styles/main.css'
-import type { Object3D } from 'three'
 import { Audio } from './engine/audio'
-import { Assets } from './engine/assets'
+import { Assets, type DinosaurModelAsset } from './engine/assets'
 import { Input } from './engine/input'
 import { GameLoop } from './engine/loop'
 import { SAVE_KEY, SaveStore } from './engine/save'
@@ -94,18 +93,27 @@ async function boot(): Promise<void> {
   ui.setBootProgress(0.42)
   const renderer = new Renderer(canvas, settings.data.quality)
   ui.setBootProgress(0.58)
-  const dinosaurModels: Partial<Record<Species, Object3D>> = {}
+  const dinosaurModels: Partial<Record<Species, DinosaurModelAsset>> = {}
   const modelProgress = assets.onProgress(progress => ui.setBootProgress(0.58 + progress * 0.22))
   const modelFiles = [
-    ['T-Rex', 'assets/models/dinosaurs/trex.glb'],
-    ['Triceratops', 'assets/models/dinosaurs/triceratops.glb'],
+    ['T-Rex', ['assets/models/dinosaurs/trex-animated.glb', 'assets/models/dinosaurs/trex.glb']],
+    ['Triceratops', ['assets/models/dinosaurs/triceratops-animated.glb', 'assets/models/dinosaurs/triceratops.glb']],
   ] as const
-  await Promise.all(modelFiles.map(async ([species, url]) => {
-    try {
-      dinosaurModels[species] = (await assets.gltf(url)).scene
-    } catch (error) {
-      console.warn(`Không tải được model ${species}; dùng model dự phòng.`, error)
+  await Promise.all(modelFiles.map(async ([species, urls]) => {
+    for (const url of urls) {
+      try {
+        const model = await assets.gltf(url)
+        const hasExpectedAnimation = species === 'T-Rex'
+          ? model.animations.some(clip => /idle/i.test(clip.name)) && model.animations.some(clip => /walk/i.test(clip.name))
+          : model.animations.some(clip => /walk/i.test(clip.name))
+        if (url.includes('-animated') && !hasExpectedAnimation) throw new Error('Thiếu animation clip bắt buộc trong GLB.')
+        dinosaurModels[species] = model
+        return
+      } catch (error) {
+        console.warn(`Không tải được model ${species} ở ${url}; thử bản dự phòng.`, error)
+      }
     }
+    console.warn(`Không tải được model 3D ${species}; dùng model procedural.`)
   }))
   modelProgress()
   game = new Game(renderer, input, audio, {

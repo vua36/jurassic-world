@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
+export type DinosaurModelAsset = Pick<GLTF, 'scene' | 'animations'>
+
 /**
  * Cached asset loading with one progress stream for the boot screen.
  *
