@@ -32,6 +32,11 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm build
+      - name: Include Legacy redirect target in the Pages artifact
+        run: |
+          mkdir -p dist/docs
+          cp -R dist/assets dist/fonts dist/share dist/favicon.svg dist/game-sharing.json dist/index.html dist/docs/
+          touch dist/docs/.nojekyll
       - name: Setup Pages
         uses: actions/configure-pages@v5
         with:
